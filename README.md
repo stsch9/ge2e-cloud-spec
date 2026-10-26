@@ -45,7 +45,20 @@ graph LR
 - **Data Room Metadata**: Alle Metadaten eines Datenraums werden in einer sogenannten Data Room Metadata Datei gespeichert.
 - **Name Key**: In den Base Metadata ist ein Name Key enthalten, der zusammen mit den Dateraum Namen verwendet wird, um einen pseudo-random Datenraum Namen herzuleiten. So wird der Datenraum Name verschleiert.
 - **File Secret**: Geheimnis, aus dem der Client Dateischlüssel und den zufälligen Speicherdateinamen ableitet.
-- **Data Room members**: [age](https://github.com/FiloSottile/age) recipients of the encrypted Data Room Metadata
+- **Base members**: Mitgleider die eine Übersicht über alle Datenräume haben. Genauer: [age](https://github.com/FiloSottile/age) recipients of the encrypted Base Metadata
+- **Data Room members**: Mitgleider die auf alle Daten in einen Datenraum zugreifen können. Genauer: [age](https://github.com/FiloSottile/age) recipients of the encrypted Data Room Metadata
+
+### Membership Model
+
+Die Empfängerliste der Base Metadata enthält alle Mitglieder einer Umgebung. Wer die Base Metadata entschlüsseln kann, sieht die Namen aller Datenräume und kann deren pseudorandom Namen herleiten. Das allein gewährt jedoch keinen Zugriff auf die Inhalte eines Datenraums.
+
+Die Empfängerliste der Data Room Metadata enthält ausschließlich die Mitglieder des jeweiligen Datenraums. Nur sie können diese Metadaten entschlüsseln und dadurch auf die Dateischlüssel zugreifen.
+
+Beim Hinzufügen eines Nutzers zu einem Datenraum wird dieser in die Empfängerliste der Data Room Metadata aufgenommen; die Datei wird anschließend für die aktualisierte Empfängerliste neu verschlüsselt. Gehört der Nutzer noch nicht zur Umgebung, muss er zusätzlich in die Empfängerliste der Base Metadata aufgenommen werden. Damit erhält er zugleich Einblick in die Namen aller Datenräume. Möchte man das nicht, so muss man den User den pseudorandom Datenraum Namen mitteilen, so dass der User die verschlüsselte Datenraum Metadaten Datei vom API Server herunterladen kann.
+
+Beim Entfernen aus einem einzelnen Datenraum wird der Nutzer aus dessen Empfängerliste entfernt und die Data Room Metadata neu verschlüsselt. Die Umgebungsmitgliedschaft bleibt davon unberührt. Bereits heruntergeladene Dateien oder bekannte Dateischlüssel lassen sich dadurch nicht nachträglich unzugänglich machen.
+
+Beim Entfernen aus der gesamten Umgebung muss der Nutzer auch aus der Base Metadata und – sofern er dort Mitglied war – aus den jeweiligen Datenraum-Metadaten entfernt werden. Da die Base Metadata einen gemeinsamen Name Key und Signaturschlüssel enthält, müssen diese beim Entfernen eines Umgebungsmitglieds rotiert werden. Eine Rotation des Name Keys ändert die abgeleiteten Datenraum Namen; der API-Server muss die Zuordnung der gespeicherten Data Room Metadata entsprechend aktualisieren.
 
 ### Client
 
@@ -53,9 +66,12 @@ Da dem API und Storage Server nicht vertraut wird, befindet sich der größte Te
 Jeder User hat sein eigenes [age](https://github.com/FiloSottile/age) Key Pair. 
 Um User zu einen Dateraum hinzuzufügen oder zu entfernen. Werden die Datenraum Metadaten Dateien mit der neuen Gruppe an age recipients verschlüsselt, wobei sich alle age recipients ebenfalls in der Datenraum Metadaten Dateien gespeichert werden, so dass Mitgliederverwaltung eines Dateraumes sehrr effizient ist. 
 
-[cSHAKE](https://www.nist.gov/publications/sha-3-derived-functions-cshake-kmac-tuplehash-and-parallelhash): cShake256(<KEY>, 32, '',<DATAROOM NAME>)
-
 ### Cryptography
+
+#### Primitives
+- **KDF**: HKDF or [cSHAKE](https://www.nist.gov/publications/sha-3-derived-functions-cshake-kmac-tuplehash-and-parallelhash)
+- **Encryption**: [age](https://github.com/FiloSottile/age) and age plugins
+- **Signature Algorithms**: notwendig für [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421) und wie im RFC angegeben
 
 #### Metadata Encryption
 
@@ -66,7 +82,7 @@ The following information is stored in the Base Metadata file:
 - The Version of the Base Metadata file
 - The actual names of the Data Rooms
 - All age Recipients (public age keys), i.e., all group members
-- The secret key used to derive the preudo-random data room names via [cSHAKE](https://www.nist.gov/publications/sha-3-derived-functions-cshake-kmac-tuplehash-and-parallelhash). To be more precise, the pseudo-random data room name is derived from the plaintext data room names and the NAME_KEY, which the API server stores in the database.
+- The secret key used to derive the preudo-random data room names via KDF. To be more precise, the pseudo-random data room name is derived from the plaintext data room names and the NAME_KEY, which the API server stores in the database.
 - The private Key for [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421)
 
 **Base Metadata structure:**
@@ -85,7 +101,7 @@ The following information is stored in the Data Room Metadata file:
 
 - The Version of the Data Room Metadata file
 - The actual file names of the files stored in the Data Room
-- the file secret, which is used to derive via [cSHAKE](https://www.nist.gov/publications/sha-3-derived-functions-cshake-kmac-tuplehash-and-parallelhash) the file key used to encrypt the file and the filename under which the file is stored in the storage system.
+- the file secret, which is used to derive via KDF the file key used to encrypt the file and the filename under which the file is stored in the storage system.
 - All age Recipients (public age keys), i.e., all group members
 - The private Key for [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421)
 
@@ -112,7 +128,7 @@ Dadurch, dass der pseudo-random Data Room name nur mit Hilfe des NAME_KEYS herge
 
 #### File Encryption
 
-All files are encrypted and stored with a pseudo-random name in an untrusted storage (e.g., an S3 bucket). The pseudo-random file name is generated using `cSHAKE256(<FILE_SECRET>, 32, '', "filename")`.  The [age](https://github.com/FiloSottile/age) plugin [age-plugin-xchacha20poly1305](https://github.com/stsch9/age-plugin-xchacha20poly1305) is used for file encryption.
+All files are encrypted and stored with a pseudo-random name in an untrusted storage (e.g., an S3 bucket). The pseudo-random file name is generated using a KDF. The [age](https://github.com/FiloSottile/age) plugin [age-plugin-xchacha20poly1305](https://github.com/stsch9/age-plugin-xchacha20poly1305) is used for file encryption.
 
 #### Key Distribution
 
@@ -121,7 +137,7 @@ Jeder User, der die Base Metadata Datei herunterladen und entschlüsseln kann (d
 
 #### Key Rotation
 
-Soll ein User Zugriff auf einen Datenraum verlieren und soll aus einem anderen Grund eine Key Rotation erfolgen, so wird die Data Room Matadat Detei neu verschlüsselt, der private Key für [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421) authentication getausscht und ggf. die recipeints Liste angepasst. Dabei erfolgt die Authentifizierung für den API Request zur Änderung der Data Room Metadata Datei mit dem alten private Key (Der User beweist damit der API, dass er die Data Room Metadata entschlüsseln kann und damit Zugriff auf den private Key hat). Für bestehnde Dateien wird der file key nicht getauscht. Entfernte User nach dem Tausch des private Keys sich nicht mehr am Storage per [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421) authnetifizieren, aber sie könnnten noch den File Key kennen. Für neue Dateien ist dies nicht mehr der Fall. 
+Soll ein User Zugriff auf einen Datenraum verlieren und soll aus einem anderen Grund eine Key Rotation erfolgen, so wird die Data Room Matadat Detei neu verschlüsselt, der private Key für [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421) authentication getausscht und ggf. die recipeints Liste angepasst. Dabei erfolgt die Authentifizierung für den API Request zur Änderung der Data Room Metadata Datei mit dem alten private Key (Der User beweist damit der API, dass er die Data Room Metadata entschlüsseln kann und damit Zugriff auf den private Key hat). Für bestehnde Dateien wird der file key nicht getauscht. Das heißt: Wer bereits Schlüssel oder verschlüsselte Dateien besitzt, kann gespeicherte Kopien weiterhin entschlüsseln. Der Schutz gilt also nur für zukünftige Dateien. Allerdings muss man erwähnen, dass die Authentifiziereung am Storage Server mit dem neuen [HTTP Message Signatures] Key erfolgt, den entfernte User nicht mehr kennen. Entfernte User nach dem Tausch des private Keys sich nicht mehr am Storage per [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421) authnetifizieren, aber sie könnnten noch den File Key kennen. Für neue Dateien ist dies nicht mehr der Fall.
 If the member is not only removed from the Data Room but also from the entire environment, the member is also removed from the age recipients in the Base Metadata, and the Name Key and private key used for [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421) authentication are rotated in the Base Metadata. Durch den Tausch des Name Keys ändern sich dann auch alle pseudo-random data room name, die dann im API Server getauscht werden.
 Analog zur Key Verteilung ist eine Key Rotation sehr effizient.
 
@@ -142,7 +158,7 @@ Da nur Post-quantum recipients und symmetrische Verschlüssung verwendet wird is
 
 The API server is used to store the encrypted metadata (Base Metadata und Data-Room-Metadata). The server does not receive any information about the metadata. Die verschlüsselten Dateien eines jeden Datenraums werden in einem seperaten Storage gespeichert, z.B. S3 Storage. In Prinzip ist der API Server ein Service der Dateien speichert und zum Download bereitstellt mit folgenden Besonderheiten:
 
-Der Server speichert nur Dateinamen mit einer Länge von 32 byte (hex codiert). Es gibt eine Ausnahmen: Es gibt genau eine Base Metadata Datei, die in Klartext gespeichert wird. 
+Der Server speichert nur Dateinamen mit einer Länge von 32 byte (hex codiert). Es gibt eine Ausnahmen: Es gibt genau eine Base Metadata Datei, desen Name kein 32 byte String ist, sondern untern derm Namen `base_metadata.json` gespeichert wird.
 
 Für jede Datei incl. der Base Metadata Datei speichert der Server ein Public Key für [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421)
 
@@ -202,7 +218,7 @@ All files are encrypted and stored with a random name in an untrusted storage (e
 ### File upload
 
 - Generate random file secret
-- Derive filename and filekey from file secret using cShake
+- Derive filename and filekey from file secret using KDF
 - Encrypt and upload file to rclone remote with derived filename
 - Acquire lock on the `DataroomMeta` file via API (get lockToken and version)
 - Download and parse the `DataroomMeta` file
@@ -218,7 +234,7 @@ All files are encrypted and stored with a random name in an untrusted storage (e
 - Verify file exists in `DataroomMeta.Keys`
 - Create destination directory
 - Decode file secret from hex
-- Derive filename and filekey from file secret using cShake
+- Derive filename and filekey from file secret using KDF
 - Download file from rclone remote using derived filename
 - Decrypt file stream using filekey (DecryptAge3)
 - Copy decrypted data to destination file
