@@ -116,9 +116,9 @@ Analog zur Key Verteilung ist eine Key Rotation sehr effizient.
 The users (age recipients) use post-quantum age key pairs. Die public keys können z.B. in einem Transparent Keyserver gespeichert werden (siehe https://words.filippo.io/keyserver-tlog/)
 
 #### Rescue Key
-Um Datenverlust zu verhindern, kann man die Base Medata Datei und die Data Room Metadata Dateien zusätzlich mit einem rescue age Key verschlüsslen oder man verwendet ein Age Plugin wie z.B. [age-plugin-vault](https://github.com/stsch9/age-plugin-vault) oder [age-plugin-sss](https://github.com/olastor/age-plugin-sss). 
+Um Datenverlust zu verhindern, kann man die Data Room Metadata Dateien zusätzlich mit einem rescue age Key verschlüsslen oder man verwendet ein Age Plugin wie z.B. [age-plugin-vault](https://github.com/stsch9/age-plugin-vault) oder [age-plugin-sss](https://github.com/olastor/age-plugin-sss). 
 
-Auch würde es Sinn machen die einzelnen Dateien nicht nur mit [age-plugin-xchacha20poly1305](https://github.com/stsch9/age-plugin-xchacha20poly1305) zu verschlüsselen, sondern auch mit einem Rescue Key wie oben beschrieben. Dies würde bei einem Verlust der Base Medata Datei und die Data Room Metadata Dateien auch der Verlust der Dateien verhindern.
+Auch würde es Sinn machen die einzelnen Dateien nicht nur mit [age-plugin-xchacha20poly1305](https://github.com/stsch9/age-plugin-xchacha20poly1305) zu verschlüsselen, sondern auch mit einem Rescue Key wie oben beschrieben. Dies würde bei einem Verlust der Data Room Metadata Dateien auch der Verlust der Dateien verhindern.
 
 #### Post Quantum
 Da nur Post-quantum recipients und symmetrische Verschlüssung verwendet wird ist diese Lösung post quantum safe. Lediglich für [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421) werden noch nicht post quantum safe cryptografie verwendet. Dies ist abber nicht von dem "store now decrypt later" Problem betroffen.
@@ -126,11 +126,11 @@ Da nur Post-quantum recipients und symmetrische Verschlüssung verwendet wird is
 
 ### API Server
 
-The API server is used to store the encrypted metadata (Base Metadata und Data-Room-Metadata). The server does not receive any information about the metadata mit Ausnahmen des Names der Datenraum Metadaten Datei. Die verschlüsselten Dateien eines jeden Datenraums werden in einem seperaten Storage gespeichert, z.B. S3 Storage. In Prinzip ist der API Server ein Service der Dateien speichert und zum Download bereitstellt mit folgenden Besonderheiten:
+The API server is used to store the encrypted metadata (Data-Room-Metadata). The server does not receive any information about the metadata mit Ausnahmen des Names der Datenraum Metadaten Datei. Die verschlüsselten Dateien eines jeden Datenraums werden in einem seperaten Storage gespeichert, z.B. S3 Storage. In Prinzip ist der API Server ein Service der Dateien speichert und zum Download bereitstellt mit folgenden Besonderheiten:
 
 Für jede Datei speichert der Server ein Public Key für [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421)
 
-Eine neue Datei kann nur hochgeladen werden, wenn der Client mit [HTTP Message Signatures](https://datatracker.ietf.org/doc/html/rfc9421) den Besitz des privatze Keys der Base Metadata Datei nachweisen kann.
+Wie autorisiert man den Upload von neuen Dateien.
 
 Änderungen an den Dateien dürfen nur akzeptiert werden, wenn der Client den Besitz des aktuell gültigen Schlüssels nachweist. Dafür wird HTTP Message Signatures nach RFC 9421 verwendet.
 
